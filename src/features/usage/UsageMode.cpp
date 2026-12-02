@@ -97,9 +97,17 @@ static void drawMeter(Arduino_GFX* gfx, int top, const char* label,
   char pc[8];
   snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(displayPct(pct)));
   int lw = gfxTextW(label, 2);
+#ifdef ALEQ_CODEX_EDITION
   uint8_t sz = gfxFitSize(pc, w - 28 - lw - 8, 5);
+#else
+  uint8_t sz = gfxFitSize(pc, 150, 5);
+#endif
   gfx->setTextSize(sz);
+#ifdef ALEQ_CODEX_EDITION
+  gfx->setTextColor(barColor(pct));
+#else
   gfx->setTextColor(C_WHITE);
+#endif
   gfx->setCursor(x + 14, top + 10);
   gfx->print(pc);
 
@@ -148,7 +156,11 @@ static void drawWeekly(Arduino_GFX* gfx, float pct, int resetMins) {
   char pc[8];
   snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(displayPct(pct)));
   uint8_t sz = gfxFitSize(pc, w - 28, 7);
+#ifdef ALEQ_CODEX_EDITION
+  gfxDrawCentered(pc, top + 44, sz, barColor(pct));
+#else
   gfxDrawCentered(pc, top + 44, sz, C_WHITE);
+#endif
 
   const int bx = x + 14, by = top + 110, bw = w - 28, bh = 18;
   gfx->fillRoundRect(bx, by, bw, bh, bh / 2, C_BARBG);
