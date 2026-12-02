@@ -1,5 +1,9 @@
 #include "Mascot.h"
+#ifdef ALEQ_CODEX_EDITION
+#include "codex_mascot_frames.h"
+#else
 #include "mascot_frames.h"
+#endif
 #include <Arduino.h>
 
 // ---------------------------------------------------------------------------
