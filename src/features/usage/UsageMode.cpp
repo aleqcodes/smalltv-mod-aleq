@@ -10,11 +10,19 @@ UsageMode g_usageMode;
 // Claude-usage palette (Anthropic-inspired dark theme, RGB565 of the originals).
 // Through gfxTint() like the shared palette, so the Display tab's colour
 // correction reaches these too.
+#ifdef ALEQ_CODEX_EDITION
+#define C_ACCENT  gfxTint(0x867F)   // indigo-blue accent
+#define C_UGREEN  gfxTint(0x260B)   // green
+#define C_PANEL   gfxTint(0x1105)   // dark slate
+#define C_BARBG   gfxTint(0x2969)   // bar track
+#define C_DIM     gfxTint(0x9516)   // secondary text
+#else
 #define C_ACCENT  gfxTint(0xDBAA)   // terra-cotta 0xd97757
 #define C_UGREEN  gfxTint(0x7C6B)   // green 0x788c5d
 #define C_PANEL   gfxTint(0x18E3)   // card fill 0x1f1f1e
 #define C_BARBG   gfxTint(0x2945)   // unfilled bar track 0x2a2a28
 #define C_DIM     gfxTint(0xB574)   // secondary text 0xb0aea5
+#endif
 
 // Mascot diff state for the flicker-free full-screen idle animation.
 static bool            s_mascotPrimed  = false;
@@ -57,10 +65,26 @@ static void fmtReset(int mins, char* out, size_t n) {
   else            snprintf(out, n, "%dm", m);
 }
 
+static float displayPct(float used) {
+  used = constrain(used, 0.0f, 100.0f);
+#ifdef ALEQ_CODEX_EDITION
+  return 100.0f - used;
+#else
+  return used;
+#endif
+}
+
 static uint16_t barColor(float pct) {
+#ifdef ALEQ_CODEX_EDITION
+  // The protocol always carries consumed quota, not remaining quota.
+  if (pct > 80) return C_RED;
+  if (pct > 40) return gfxTint(0xED21);  // amber
+  return C_UGREEN;
+#else
   if (pct >= 90) return C_RED;
   if (pct >= 75) return C_ACCENT;
   return C_UGREEN;
+#endif
 }
 
 // One usage card: big %, a 5h/7d label, a fill bar coloured by load, and the
@@ -71,14 +95,14 @@ static void drawMeter(Arduino_GFX* gfx, int top, const char* label,
   gfx->fillRoundRect(x, top, w, h, 8, C_PANEL);
 
   char pc[8];
-  snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(constrain(pct, 0.0f, 100.0f)));
-  uint8_t sz = gfxFitSize(pc, 150, 5);
+  snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(displayPct(pct)));
+  int lw = gfxTextW(label, 2);
+  uint8_t sz = gfxFitSize(pc, w - 28 - lw - 8, 5);
   gfx->setTextSize(sz);
   gfx->setTextColor(C_WHITE);
   gfx->setCursor(x + 14, top + 10);
   gfx->print(pc);
 
-  int lw = gfxTextW(label, 2);
   gfx->setTextSize(2);
   gfx->setTextColor(C_DIM);
   gfx->setCursor(x + w - lw - 14, top + 12);
@@ -86,7 +110,7 @@ static void drawMeter(Arduino_GFX* gfx, int top, const char* label,
 
   int bx = x + 14, by = top + 52, bw = w - 28, bh = 12;
   gfx->fillRoundRect(bx, by, bw, bh, bh / 2, C_BARBG);
-  int fw = (int)(bw * constrain(pct, 0.0f, 100.0f) / 100.0f);
+  int fw = (int)(bw * displayPct(pct) / 100.0f);
   if (fw >= bh)     gfx->fillRoundRect(bx, by, fw, bh, bh / 2, barColor(pct));
   else if (fw > 0)  gfx->fillRect(bx, by, fw, bh, barColor(pct));
 
@@ -115,16 +139,20 @@ static void drawWeekly(Arduino_GFX* gfx, float pct, int resetMins) {
   gfx->setTextSize(2);
   gfx->setTextColor(C_DIM);
   gfx->setCursor(x + 14, top + 14);
+#ifdef ALEQ_CODEX_EDITION
+  gfx->print("7-DAY LEFT");
+#else
   gfx->print("7-DAY USAGE");
+#endif
 
   char pc[8];
-  snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(pct));
+  snprintf(pc, sizeof(pc), "%d%%", (int)lroundf(displayPct(pct)));
   uint8_t sz = gfxFitSize(pc, w - 28, 7);
   gfxDrawCentered(pc, top + 44, sz, C_WHITE);
 
   const int bx = x + 14, by = top + 110, bw = w - 28, bh = 18;
   gfx->fillRoundRect(bx, by, bw, bh, bh / 2, C_BARBG);
-  int fw = (int)(bw * pct / 100.0f);
+  int fw = (int)(bw * displayPct(pct) / 100.0f);
   if (fw >= bh)     gfx->fillRoundRect(bx, by, fw, bh, bh / 2, barColor(pct));
   else if (fw > 0)  gfx->fillRect(bx, by, fw, bh, barColor(pct));
 
@@ -133,7 +161,7 @@ static void drawWeekly(Arduino_GFX* gfx, float pct, int resetMins) {
   bool havePace = resetMins > 0 && resetMins <= WEEK_MIN;
   float pace = havePace ? 100.0f * (WEEK_MIN - resetMins) / WEEK_MIN : 0;
   if (havePace) {
-    int px = bx + (int)(bw * pace / 100.0f);
+    int px = bx + (int)(bw * displayPct(pace) / 100.0f);
     px = constrain(px, bx + 1, bx + bw - 3);
     gfx->fillRect(px, by - 5, 2, bh + 10, C_WHITE);
   }
@@ -144,7 +172,11 @@ static void drawWeekly(Arduino_GFX* gfx, float pct, int resetMins) {
   gfxDrawCentered(line, top + 140, 2, C_DIM);
 
   if (havePace) {
+#ifdef ALEQ_CODEX_EDITION
+    snprintf(line, sizeof(line), "Pace left %d%%", (int)lroundf(displayPct(pace)));
+#else
     snprintf(line, sizeof(line), "Even pace %d%%", (int)lroundf(pace));
+#endif
     // Amber once usage runs 5 points or more ahead of an even burn.
     gfxDrawCentered(line, top + 160, 2, pct >= pace + 5 ? C_ACCENT : C_DIM);
   }
@@ -169,7 +201,11 @@ static void drawUsage(const UsageData& u, bool fullRepaint, bool hide5h) {
     gfx->setTextSize(3);
     gfx->setTextColor(C_WHITE);
     gfx->setCursor(56, 12);
+#ifdef ALEQ_CODEX_EDITION
+    gfx->print("CODEX");
+#else
     gfx->print("CLAUDE");
+#endif
     s_flagShown = false;
   }
 
@@ -197,8 +233,13 @@ static void drawUsage(const UsageData& u, bool fullRepaint, bool hide5h) {
   if (hide5h) {
     drawWeekly(gfx, u.weeklyPct, u.weeklyResetMin);
   } else {
+#ifdef ALEQ_CODEX_EDITION
+    drawMeter(gfx, 50,  "5h left", u.sessionPct, u.sessionResetMin);
+    drawMeter(gfx, 138, "7d left", u.weeklyPct,  u.weeklyResetMin);
+#else
     drawMeter(gfx, 50,  "5h", u.sessionPct, u.sessionResetMin);
     drawMeter(gfx, 138, "7d", u.weeklyPct,  u.weeklyResetMin);
+#endif
   }
 }
 
@@ -210,7 +251,11 @@ static void drawUsage(const UsageData& u, bool fullRepaint, bool hide5h) {
 #define ACT_Y     7
 #define ACT_W     56
 #define ACT_H     22
+#ifdef ALEQ_CODEX_EDITION
+#define C_ACCDIM  gfxTint(0x31CA)
+#else
 #define C_ACCDIM  gfxTint(0x5984)   // dimmed terra-cotta 0x5a3124, resting dots
+#endif
 
 static UsageActivity s_actShown = ACT_IDLE;
 static int8_t        s_dotPhase = -1;    // -1 = dots not drawn yet
