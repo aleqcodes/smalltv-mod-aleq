@@ -10,7 +10,11 @@
 #endif
 #include <ArduinoJson.h>
 #include <LittleFS.h>
+#ifdef ALEQ_CODEX_EDITION
+#include "aleq_webui.h"
+#else
 #include "webui.h"
+#endif
 #include "StatusJson.h"
 #include "TlsGate.h"
 #include "Net.h"
